@@ -602,31 +602,58 @@ def lcdimage(path, x=0, y=0, width=40, height=40):
     if not display:
         return None
     try:
+        # Beginner image blocks often receive only ``logo.rgb565``.  The
+        # EC200U File API needs the SD volume prefix, so normalize bare names
+        # here while preserving explicit SD:/UFS:/RAM: targets.
+        image_path = str(path or "").strip() or "SD:logo.rgb565"
+        if ":" not in image_path:
+            image_path = "SD:" + image_path
         x = _lcd_clamp(x, 0, display.lcd.WIDTH - 1)
         y = _lcd_clamp(y, 0, display.lcd.HEIGHT - 1)
-        width = max(1, min(int(width), display.lcd.WIDTH - x))
-        height = max(1, min(int(height), display.lcd.HEIGHT - y))
-        expected = width * height * 2
+        source_width = int(width)
+        source_height = int(height)
+        if source_width < 1 or source_height < 1:
+            raise ValueError("RGB565 width and height must be positive")
+        expected = source_width * source_height * 2
         if expected > 40960:
             raise ValueError("image frame exceeds 40 KiB")
+        width = min(source_width, display.lcd.WIDTH - x)
+        height = min(source_height, display.lcd.HEIGHT - y)
         from quectel import File
         sleep_ms(250)
-        with File.open(_file_target(path), "r") as fp:
-            data = fp.read(expected)
-        if isinstance(data, str):
-            data = data.encode()
-        elif not isinstance(data, (bytes, bytearray)):
-            data = bytes(data)
-        if len(data) < expected:
-            raise ValueError("RGB565 file too short: {} < {} bytes".format(len(data), expected))
-        payload = bytearray(data[:expected])
+        # One frame allocation plus a bounded read chunk, not two full frames.
+        payload = bytearray(expected)
+        received = 0
+        with File.open(image_path, "r") as fp:
+            while received < expected:
+                data = fp.read(min(4096, expected - received))
+                if not data:
+                    raise ValueError("RGB565 file too short: {} < {} bytes; check source width/height".format(received, expected))
+                if isinstance(data, str):
+                    data = data.encode()
+                elif not isinstance(data, (bytes, bytearray)):
+                    data = bytes(data)
+                end = received + len(data)
+                if end > expected:
+                    raise ValueError("RGB565 reader returned more bytes than requested")
+                payload[received:end] = data
+                received = end
+                del data
+        # Crop visible rows with the ORIGINAL source stride. Cropping width
+        # before reading would reinterpret the file and scramble later rows.
+        row_bytes = width * 2
+        if width != source_width:
+            for row in range(height):
+                start = row * source_width * 2
+                payload[row * row_bytes:(row + 1) * row_bytes] = payload[start:start + row_bytes]
+        del payload[height * row_bytes:]
         def operation():
             display.lcd.show_image(x, y, width, height, payload)
             display.lcd.flush()
             return True
         result = _lcd_draw(operation, "image")
         if result:
-            print("[LCD][IMAGE] {} {}x{} at {},{}".format(_file_target(path), width, height, x, y))
+            print("[LCD][IMAGE] {} {}x{} at {},{}".format(image_path, width, height, x, y))
         return result
     except Exception as exc:
         _remember_error("lcd", exc)

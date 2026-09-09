@@ -11,6 +11,7 @@
 | CP210x 驱动 | 必需 | `CP210x_Universal_Windows_Driver.zip` | 待补齐 | UniKnect USB-TTL 调试口 |
 | Quectel USB 驱动 | 可选 | `Quectel_Windows_USB_Driver*.zip` | 待补齐 | 4G 模组 AT/Log 端口 |
 | USB-TTL 工具 | 可选 | `serial-terminal-*` | 待确认 | 裁判 PC 串口辅助测试 |
+| LCD RGB565 内置图片 | 推荐 | `assets/lcd/*.rgb565` | 已提供 | 用 `tools/repl_upload_lcd_assets.py` 写入设备 `SD:` |
 
 ## 固件内置模块要求
 

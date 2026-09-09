@@ -325,6 +325,18 @@ class EasyApiTextReceiveTests(unittest.TestCase):
         self.assertIsNone(self.api.readuarttext())
         self.assertEqual(self.api.readuarttext(), "LED_ON")
 
+    def test_readuarttext_drains_queued_lines_without_new_bytes(self):
+        class FakePort:
+            values = [b"LED_ON\r\nLED_OFF\r\n", b"", b""]
+            def read_available(self):
+                return self.values.pop(0)
+        self.api.config.FEATURES["uart"] = True
+        self.api._uart_text_buffer = ""
+        self.api._uart = FakePort()
+        self.assertEqual(self.api.readuarttext(), "LED_ON")
+        self.assertEqual(self.api.readuarttext(), "LED_OFF")
+        self.assertIsNone(self.api.readuarttext())
+
     def test_senduart_ignores_none_sentinel(self):
         class FakePort:
             def __init__(self):
@@ -344,6 +356,7 @@ class EasyApiTextReceiveTests(unittest.TestCase):
                 self.writes = []
             def write(self, value):
                 self.writes.append(value)
+                return len(value)
 
         port = FakePort()
         self.api.config.FEATURES["uart"] = True
@@ -353,6 +366,18 @@ class EasyApiTextReceiveTests(unittest.TestCase):
         self.assertEqual(port.writes, [b"ON\r\n"])
         self.assertTrue(self.api.senduart("payload"))
         self.assertEqual(port.writes[-1], b"payload")
+
+    def test_senduart_rejects_failed_or_short_writes(self):
+        class FakePort:
+            result = None
+            def write(self, value):
+                return self.result
+        self.api.config.FEATURES["uart"] = True
+        port = FakePort()
+        self.api._uart = port
+        for count in (None, 0, 2):
+            port.result = count
+            self.assertFalse(self.api.senduart(b"hello"))
 
     def test_readbledata_consumes_backend_value(self):
         class FakeBackend:

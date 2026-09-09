@@ -91,7 +91,16 @@ def senduart(data):
     if getattr(config, "UART_AUTO_LINE_COMMANDS", True) and isinstance(data, str):
         if data in ("ON", "OFF", "OK"):
             payload = data + "\r\n"
-    port.write(_payload(payload))
+    encoded = _payload(payload)
+    try:
+        written = port.write(encoded)
+        if written != len(encoded):
+            raise OSError("UART incomplete write: {} of {} bytes".format(written, len(encoded)))
+    except Exception as exc:
+        _remember_error("uart", exc)
+        _fail("UART", exc)
+        return False
+    _clear_error("uart")
     _mirror_uart_to_pc(payload)
     return True
 
@@ -105,9 +114,11 @@ def readuarttext():
     """Read currently available UART2 data as display-ready text."""
     global _uart_text_buffer
     data = readuart()
-    if not data:
+    if not data and not _uart_text_buffer:
         return None
-    if isinstance(data, (bytes, bytearray)):
+    if not data:
+        text = ""
+    elif isinstance(data, (bytes, bytearray)):
         try:
             text = bytes(data).decode("utf-8")
         except Exception:

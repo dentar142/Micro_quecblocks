@@ -538,7 +538,7 @@ every(1000, hello, 5)
 | `clearlcd()` | 清屏 | `clearlcd()` |
 | `showlcd(text, row=0, col=0)` | 从指定行列开始显示文字 | `showlcd("Hello", 0, 0)` |
 | `showlcdcolor(text, row=0, col=0, color="white")` | 用指定颜色显示文字 | `showlcdcolor("T:23.4", 0, 0, "red")` |
-| `lcdimage(path, x=0, y=0, width=40, height=40)` | 从存储卡显示 RGB565 原始图片 | `lcdimage("SD:logo.rgb565", 0, 0, 40, 40)` |
+| `lcdimage(path, x=0, y=0, width=40, height=40)` | 从存储卡显示 RGB565 原始图片；裸文件名会自动按 `SD:` 处理 | `lcdimage("SD:logo.rgb565", 0, 0, 40, 40)` |
 | `clearlcdline(row)` | 只清除指定文字行，不影响其它行 | `clearlcdline(3)` |
 | `showlcdrowtemp(text, ms=5000, row=0, col=0, color="white")` | 在单行临时显示，超时后只清该行 | `showlcdrowtemp(text, 5000, 3, 0, "cyan")` |
 | `updatelcdtemp()` | 更新单行临时显示计时，必须放快速轮询区 | `updatelcdtemp()` |
@@ -566,7 +566,7 @@ every(1000, hello, 5)
 网页中这些接口位于 LCD 分类的“参数接口”积木；旋转建议放启动区，其余绘制和官方调试积木放慢速刷新区。官方 `lcd.py`、`lcd1.py`、`lcd2.py` 的功能组会展开为普通可编辑积木，不会把无限循环或大图数组直接写入运行库。
 
 颜色可选 `white`、`red`、`blue`、`green`、`cyan`、`magenta`、`yellow`。
-图片接口只接受 RGB565 原始字节流，文件大小至少为 `width * height * 2` 字节；主机端可运行 `python tools/rgb565_image.py input.png output.rgb565 --width 40 --height 40` 转换，再使用 Thonny 上传到设备。QuecPython 端不解码 PNG/JPEG。
+图片接口只接受 RGB565 原始字节流，文件大小必须至少为 `width * height * 2` 字节；接口不会缩放图片。160x20 的 `quectel_icon_160x20.rgb565` 只能用 `width=160, height=20`，不能用作 160x128 全屏图片。真正全屏图片必须是 `160 * 128 * 2 = 40960` 字节，并调用 `api.lcdimage("SD:full.rgb565", 0, 0, 160, 128)`。主机端可运行 `python tools/rgb565_image.py input.png output.rgb565 --width 160 --height 128` 转换，再使用资源上传工具或 Thonny 写入设备。QuecPython 端不解码 PNG/JPEG。仓库已经提供官方 LCD 例程的 `assets/lcd/qq_icon.rgb565`（40x40）和 `assets/lcd/quectel_icon_160x20.rgb565`（160x20），可在关闭 Thonny 后运行 `python tools/repl_upload_lcd_assets.py --port COMx`，工具会通过 `quectel.File` 写入 `SD:` 并校验字节数。
 同一行多种颜色时，先调用一次 `clearlcdline(row)`，再用不同列数连续调用
 `showlcdcolor()`。`showlcdrowtemp()` 与旧的全屏 `showlcdtemp()` 相互独立。
 

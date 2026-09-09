@@ -83,7 +83,7 @@ python -m http.server 8878
 - MicroBlocks 风格的积木选择器、脚本舞台、运行/停止和明暗主题；
 - EC200U 启动模块独立开关；
 - LCD 160×128 可视化画布，可编辑文字、矩形、线条、圆形的坐标、尺寸、粗细、颜色和填充；
-- LCD 可从 SD/UFS 读取 RGB565 原始图片显示，主机端转换工具位于 `tools/rgb565_image.py`；
+- LCD 可从 SD/UFS 读取 RGB565 原始图片显示，主机端转换工具位于 `tools/rgb565_image.py`；仓库已内置官方 `qq_icon.rgb565`（40x40）和 `quectel_icon_160x20.rgb565`（160x20）资源，可用 `tools/repl_upload_lcd_assets.py` 写入设备的 `SD:` 文件区；
 - 4G/LTE、GNSS、串口、传感器和 LCD 相关积木；
 - 生成代码预览与 `main.py` 下载。
 
@@ -105,6 +105,23 @@ python tools\repl_upload_generated_main.py `
   --log C:\path\to\latest_main.log `
   --seconds 8
 ```
+
+官方 LCD 图片例程还需要把随仓库提供的二进制图片写入设备 SD/UFS。运行库整包上传不会自动写入 `SD:`，请在关闭 Thonny 串口连接后执行：
+
+```powershell
+python tools\repl_upload_lcd_assets.py --port COM19
+```
+
+成功时会看到 `SD:qq_icon.rgb565` 和 `SD:quectel_icon_160x20.rgb565` 的字节校验结果。图片积木中的默认路径就是 `SD:qq_icon.rgb565`；若只测试 40x40 图片，可加 `--only qq_icon.rgb565`。`quectel_icon_160x20.rgb565` 是 160x20 条幅，使用时高度必须填 `20`；160x128 全屏图需要另外生成 40960 字节的 RGB565 文件。
+
+生成并上传一张真正的全屏图：
+
+```powershell
+python tools\rgb565_image.py input.png assets\lcd\full_screen.rgb565 --width 160 --height 128
+python tools\repl_upload_lcd_assets.py --port COM19 --file assets\lcd\full_screen.rgb565 --name full_screen.rgb565 --width 160 --height 128
+```
+
+然后在图片积木中填写 `SD:full_screen.rgb565`、`X=0`、`Y=0`、`宽度=160`、`高度=128`。
 
 工具会比较本地与板端文件大小和 SHA-256，并捕获软复位后的启动输出。测试结束时出现由工具主动产生的 `KeyboardInterrupt` 属于预期现象；其他 traceback 需要处理。
 

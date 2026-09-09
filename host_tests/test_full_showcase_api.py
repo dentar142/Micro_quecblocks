@@ -1,6 +1,7 @@
 import sys
 import types
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -173,6 +174,37 @@ class EasyApiFullShowcaseLcdTests(unittest.TestCase):
         x, y, width, height, data = self.api._display.lcd.images[0]
         self.assertEqual((x, y, width, height), (2, 3, 4, 5))
         self.assertEqual(len(data), 40)
+
+    def _draw_image_file(self, payload, x=0, y=0, width=4, height=3, chunk=4096):
+        import io
+        class PartialFile(io.BytesIO):
+            def read(self, size=-1):
+                return super().read(min(size, chunk))
+        opened = []
+        def open_file(path, mode):
+            opened.append(path)
+            return PartialFile(payload)
+        module = types.SimpleNamespace(File=types.SimpleNamespace(open=open_file))
+        with patch.dict(sys.modules, {"quectel": module}), patch.object(self.api, "sleep_ms"):
+            result = self.api.lcdimage("logo.rgb565", x, y, width, height)
+        self.assertEqual(opened, ["SD:logo.rgb565"])
+        return result
+
+    def test_lcdimage_clips_without_changing_source_row_stride(self):
+        payload = bytes(range(24))
+        self.assertTrue(self._draw_image_file(payload, x=158, y=126))
+        x, y, width, height, data = self.api._display.lcd.images[-1]
+        self.assertEqual((x, y, width, height), (158, 126, 2, 2))
+        self.assertEqual(data, payload[:4] + payload[8:12])
+
+    def test_lcdimage_accumulates_partial_reads(self):
+        payload = bytes(range(24))
+        self.assertTrue(self._draw_image_file(payload, chunk=3))
+        self.assertEqual(self.api._display.lcd.images[-1][4], payload)
+
+    def test_lcdimage_truncation_does_not_draw_partial_frame(self):
+        self.assertFalse(self._draw_image_file(bytes(range(10)), chunk=3))
+        self.assertEqual(self.api._display.lcd.images, [])
 
     def test_updatelcdtemp_clears_expired_temporary_row(self):
         showlcdrowtemp = self._require_api("showlcdrowtemp")

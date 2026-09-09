@@ -1757,7 +1757,7 @@ if __name__ == "__main__":
       lcd_show_string: { a: "X 像素", b: "Y 像素", c: "显示文字", d: "前景色", e: "背景色", f: "字号" },
       lcd_color565: { output: "RGB565 颜色变量", a: "R 0-255", b: "G 0-255", c: "B 0-255" },
       lcd_official_test: {},
-      lcd_image: { a: "RGB565 文件路径", b: "X 坐标", c: "Y 坐标", d: "宽度", e: "高度" },
+      lcd_image: { a: "RGB565 文件路径（SD:文件名）", b: "X 坐标", c: "Y 坐标", d: "宽度（必须匹配）", e: "高度（必须匹配）" },
       lcd_text_color: { a: "显示文字", b: "行 0-6", c: "列 0-19", d: "颜色", dOptions: [["white", "白"], ["red", "红"], ["green", "绿"], ["blue", "蓝"], ["yellow", "黄"]] },
       lcd_row_active: { output: "布尔变量", a: "行 0-6" },
       lcd_line_text: { a: "行 0-6", b: "显示文字", c: "列 0-19" },
@@ -3652,7 +3652,11 @@ if __name__ == "__main__":
       if (key === "lcd_show_string") return "api.lcdshowstring(" + intLiteral(a, 4, 0, 159) + ", " + intLiteral(b, 4, 0, 127) + ", " + quote(c || "LCD API") + ", " + quote(d || "cyan") + ", " + quote(e || "black") + ", " + intLiteral(f, 16, 8, 24) + ")";
       if (key === "lcd_color565") return out + " = api.lcdcolor565(" + intLiteral(a, 255, 0, 255) + ", " + intLiteral(b, 0, 0, 255) + ", " + intLiteral(c, 0, 0, 255) + ")";
       if (key === "lcd_official_test") return "api.testlcdofficial()";
-      if (key === "lcd_image") return "api.lcdimage(" + quote(a || "SD:logo.rgb565") + ", " + intLiteral(b, 0, 0, 159) + ", " + intLiteral(c, 0, 0, 127) + ", " + intLiteral(d, 40, 1, 160) + ", " + intLiteral(e, 40, 1, 128) + ")";
+      if (key === "lcd_image") {
+        const imagePath = String(a || "SD:logo.rgb565").trim();
+        const normalizedPath = imagePath.indexOf(":") >= 0 ? imagePath : "SD:" + imagePath;
+        return "api.lcdimage(" + quote(normalizedPath) + ", " + intLiteral(b, 0, 0, 159) + ", " + intLiteral(c, 0, 0, 127) + ", " + intLiteral(d, 40, 1, 160) + ", " + intLiteral(e, 40, 1, 128) + ")";
+      }
       if (key === "lcd_text_color") return "api.showlcdcolor(" + quote(a || "Hello") + ", " + intLiteral(b, 0, 0, 6) + ", " + intLiteral(c, 0, 0, 19) + ", " + quote(d || "white") + ")";
       if (key === "lcd_row_active") return out + " = api.lcdrowtempactive(" + intLiteral(a, 0, 0, 6) + ")";
       if (key === "lcd_line_text") return "api.lcdline(" + intLiteral(a, 0, 0, 6) + ", " + quote(b || "Hello") + ", " + intLiteral(c, 0, 0, 19) + ")";
@@ -3682,7 +3686,7 @@ if __name__ == "__main__":
         const escapedLf = String.fromCharCode(92) + "n";
         const command = payload.split(escapedCr).join("").split(escapedLf).join("").trim();
         if (["ON", "OFF", "OK"].includes(command)) payload = command + String.fromCharCode(13, 10);
-        return "api.senduart(" + quote(payload) + ")";
+        return "api.senduart(" + pythonTextLiteral(payload) + ")";
       }
       if (key === "uart_text") return out + " = api.readuarttext()";
       if (key === "record_audio") return "api.record(" + quote(a || "SD:competition_test.wav") + ", " + intLiteral(b, 1500, 1, 600000) + ")";
@@ -4644,7 +4648,26 @@ if __name__ == "__main__":
       }).join("") + (items.length > 16 ? '<span>另有 ' + (items.length - 16) + ' 项，请先处理以上问题。</span>' : "");
     }
 
+    let pendingGenerationTimer = null;
+
+    function flushPendingGeneration() {
+      if (pendingGenerationTimer !== null) generateAndRender();
+    }
+
     function generateAndRender(options) {
+      if (pendingGenerationTimer !== null) {
+        window.clearTimeout(pendingGenerationTimer);
+        pendingGenerationTimer = null;
+      }
+      // Keep editing/dragging responsive: coalesce rapid input events.
+      // Copy/download flush this pending work before reading the code cache.
+      if (options && options.deferHistory && !options.immediate) {
+        pendingGenerationTimer = window.setTimeout(function () {
+          pendingGenerationTimer = null;
+          generateAndRender({ deferHistory: true, immediate: true });
+        }, 100);
+        return;
+      }
       try {
         lastGeneratedCode = generateMainCode();
       } catch (err) {
@@ -4927,6 +4950,7 @@ if __name__ == "__main__":
 
     async function copyCode() {
       try {
+        flushPendingGeneration();
         const code = lastGeneratedCode || generateMainCode();
         let copied = false;
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -4958,6 +4982,7 @@ if __name__ == "__main__":
 
     function downloadCode() {
       try {
+        flushPendingGeneration();
         const code = lastGeneratedCode || generateMainCode();
         const blob = new Blob([code], { type: "text/x-python;charset=utf-8" });
         const a = document.createElement("a");
