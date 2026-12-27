@@ -22,7 +22,10 @@ def convert(source, target, width=None, height=None):
         from PIL import Image
     except ImportError as exc:
         raise SystemExit("需要在电脑端安装 Pillow：python -m pip install Pillow") from exc
-    image = Image.open(source).convert("RGB")
+    if Path(target).exists() and Path(source).samefile(target):
+        raise ValueError("Source and target must be different files")
+    with Image.open(source) as original:
+        image = original.convert("RGB")
     if width or height:
         width = int(width or image.width)
         height = int(height or image.height)
